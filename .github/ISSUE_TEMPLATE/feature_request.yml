@@ -1,0 +1,18 @@
+name: Feature request
+description: Suggest a change to the game, controls, balance or documentation.
+title: "[Feature] "
+body:
+  - type: textarea
+    id: situation
+    attributes:
+      label: What are you trying to do?
+      description: Describe a specific moment in the game where this would help.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would you change?
+      description: Explain how the change would work in a single-player offline game.
+    validations:
+      required: true
