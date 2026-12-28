@@ -60,7 +60,9 @@ python art/playtest.py target/release/Arunika.exe
 
 Gallery mode renders 34 example screens into `captures/` using sample kingdoms. It ignores player slots and suppresses save writes. The README uses selected captures: `00` title, `02` houses, `05` city, `14` heroes, `26` Mist Keep, `27` night and `29` Snow Peak. Copy refreshed images to `docs/images/` after checking their layout.
 
-The GUI test uses Python 3.11+ and the Windows standard library. It launches an isolated copy of the game five times on an interactive desktop. It checks kingdom creation, construction, the first victory, mission rewards, reopening, a damaged primary save, offline work, window resizing and dragon training. A prepared late-game save then exercises the final boss, a close on the results screen, the restored ending, the last council and the first Eclipse battle. This is a targeted smoke test; full campaigns run in simulation.
+The GUI test uses Python 3.11+ and the Windows standard library. It launches an isolated copy of the game five times on an interactive desktop. It checks kingdom creation, construction, the first victory, mission rewards, reopening, a damaged primary save, offline work, window resizing and dragon training. A prepared late-game save then exercises the final boss, a close on the results screen, the restored ending, the last council and the first Eclipse battle. The ending checks wait for saved state rather than assuming a fixed frame rate. On failure, the synthetic test kingdom is retained under `captures/` for diagnosis. This is a targeted smoke test; full campaigns run in simulation.
+
+For optional click-by-click screenshots, install Pillow and set `$env:ARUNIKA_PLAYTEST_CAPTURES='1'` before running the GUI test. Screenshots are saved under `captures/playtest/` only while the game is the foreground window. Unset the variable afterward with `Remove-Item Env:ARUNIKA_PLAYTEST_CAPTURES`.
 
 ## Save format
 

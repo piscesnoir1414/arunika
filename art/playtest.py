@@ -34,6 +34,9 @@ def game(folder, run):
         time.sleep(1.3)
         user.EnumWindows(find, 0)
         assert hwnd, "game window not open"
+        user.ShowWindow(hwnd, 9)
+        user.SetForegroundWindow(hwnd)
+        time.sleep(0.5)
         size = w.RECT()
         user.GetClientRect(hwnd, c.byref(size))
         print("Client size:", size.right, size.bottom)
@@ -42,14 +45,35 @@ def game(folder, run):
             time.sleep(0.3)
             user.GetClientRect(hwnd, c.byref(size))
 
+        click_n = 0
+
+        def capture(label):
+            if (
+                not os.environ.get("ARUNIKA_PLAYTEST_CAPTURES")
+                or user.GetForegroundWindow() != hwnd
+            ):
+                return
+            from PIL import ImageGrab
+
+            bounds = w.RECT()
+            user.GetWindowRect(hwnd, c.byref(bounds))
+            artifacts = root / "captures" / "playtest"
+            artifacts.mkdir(parents=True, exist_ok=True)
+            ImageGrab.grab(
+                bbox=(bounds.left, bounds.top, bounds.right, bounds.bottom)
+            ).save(artifacts / f"run{run}-{label}.png")
+
         def click(x, y):
+            nonlocal click_n
             scale = min(size.right / 1280, size.bottom / 720)
             pos = round((x - 640) * scale + size.right / 2) + (
                 round((y - 360) * scale + size.bottom / 2) << 16
             )
             for msg, held in [(0x200, 0), (0x201, 1), (0x202, 0)]:
                 user.PostMessageW(hwnd, msg, held, pos)
-            time.sleep(0.18)
+            time.sleep(0.4)
+            click_n += 1
+            capture(f"{click_n:02}-{x}-{y}")
 
         def slot():
             return json.loads(
@@ -57,6 +81,37 @@ def game(folder, run):
                     encoding="utf8"
                 )
             )
+
+        def saved_when(label, predicate, timeout=5):
+            """Wait for an observable save, rather than assuming a frame rate."""
+            deadline = time.monotonic() + timeout
+            latest = None
+            while time.monotonic() < deadline:
+                assert p.poll() is None, f"Game exited while waiting for {label}"
+                try:
+                    latest = slot()
+                except (OSError, json.JSONDecodeError):
+                    pass
+                else:
+                    if predicate(latest):
+                        return latest
+                time.sleep(0.05)
+            summary = (
+                {
+                    k: latest.get(k)
+                    for k in (
+                        "pending_story",
+                        "choice",
+                        "dusk",
+                        "stars",
+                        "trials",
+                        "saved",
+                    )
+                }
+                if latest
+                else None
+            )
+            raise AssertionError(f"Timed out waiting for {label}: {summary}")
 
         click(311, 365)
         if run == 0:
@@ -121,10 +176,11 @@ def game(folder, run):
         else:
             click(638, 481)
             click(640, 606)
+            saved_when("ending acknowledgement", lambda g: g["pending_story"] is None)
             click(786, 473)
+            saved_when("last council decision", lambda g: g["choice"][3] == 2)
             click(122, 578)
-            g = slot()
-            assert g["pending_story"] is None and g["choice"][3] == 2 and g["dusk"]
+            saved_when("Eclipse mode", lambda g: g["dusk"])
             click(176, 363)
             click(956, 596)
             click(1054, 33)
@@ -137,6 +193,18 @@ def game(folder, run):
             )
         user.PostMessageW(hwnd, 0x10, 0, 0)
         assert p.wait(timeout=5) == 0
+    except Exception:
+        if hwnd and "capture" in locals():
+            capture("failure")
+        # This is a synthetic test kingdom, never a player's real save.
+        primary = Path(folder) / "Arunika-English" / "kingdom0.json"
+        if primary.exists():
+            artifacts = root / "captures"
+            artifacts.mkdir(exist_ok=True)
+            destination = artifacts / f"playtest-failure-run{run}.json"
+            shutil.copy2(primary, destination)
+            print("Failure fixture:", destination)
+        raise
     finally:
         if p.poll() is None:
             if hwnd:
